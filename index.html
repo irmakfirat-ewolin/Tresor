@@ -534,6 +534,81 @@
     z-index:100;
   }
   #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ===== Version 2.0 – ruhiges, strukturiertes Karten-Design ===== */
+  .folder-body{ padding:16px 14px; }
+  .iddoc-grid{ gap:8px; }
+  .iddoc-card{
+    border:1px solid var(--line);
+    border-left:4px solid var(--accent);
+    border-radius:8px;
+    background:#fff;
+    box-shadow:0 1px 2px rgba(42,36,28,.05);
+  }
+  .iddoc-card.open{ box-shadow:0 2px 8px rgba(42,36,28,.10); }
+  .iddoc-card-header{ padding:11px 8px 10px 12px; gap:6px; }
+  .iddoc-card-toprow{ gap:2px; align-items:center; }
+  .iddoc-card-title{
+    font-size:15.5px; font-weight:700; color:var(--ink);
+    line-height:1.25; letter-spacing:.1px;
+  }
+  .iddoc-chev{ margin-top:0; font-size:10px; opacity:.5; padding:0 8px 0 4px; }
+  .iddoc-meta{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .iddoc-badge{
+    display:inline-flex; align-items:center;
+    font-size:11.5px; font-weight:700;
+    padding:3px 9px; border-radius:11px;
+    color:var(--accent);
+    background:color-mix(in srgb, var(--accent) 11%, white);
+    text-decoration:none;
+  }
+  .iddoc-badge.none{ color:#9A9285; background:#F3F0E8; font-weight:600; }
+  .iddoc-badge.link{ padding:5px 11px; }
+  .iddoc-body{ border-top:1px solid var(--line); background:#FCFBF8; }
+  .iddoc-sec{ padding:12px 12px 4px 12px; }
+  .iddoc-sec + .iddoc-sec{ border-top:1px solid #EEEAE0; margin-top:6px; padding-top:12px; }
+  .iddoc-sec-title{
+    font-size:10.5px; font-weight:800; letter-spacing:1px;
+    text-transform:uppercase; color:var(--accent);
+    margin-bottom:9px;
+  }
+  .iddoc-fields{ border-top:none; padding:0 0 6px 0; gap:9px; background:none; }
+  .iddoc-fields .tf label{ font-size:11px; font-weight:600; color:#8A8272; }
+  .iddoc-fields .tf input{ background:#fff; font-weight:600; color:var(--ink) !important; }
+  .tf-copy-row-note textarea{ color:var(--ink) !important; font-weight:500; }
+  .iddoc-tools{
+    display:flex; align-items:center; gap:6px;
+    padding:9px 12px 11px 12px;
+    border-top:1px solid #EEEAE0; margin-top:6px;
+  }
+  .iddoc-tool{
+    font-family:-apple-system,sans-serif;
+    font-size:12.5px; font-weight:600;
+    min-height:34px; padding:0 13px;
+    border:1px solid var(--line); border-radius:8px;
+    background:#fff; color:var(--ink-soft); cursor:pointer;
+  }
+  .iddoc-tool:disabled{ opacity:.3; }
+  .iddoc-tool.danger{ color:#A8412C; border-color:#E6CFC8; }
+  .multifile-box{ margin-bottom:8px; }
+  .file-chip{
+    background:#fff; color:var(--ink);
+    border:1px solid var(--line);
+    padding:6px 6px 6px 8px; gap:8px; font-weight:600;
+  }
+  .file-chip a{ color:var(--ink); }
+  .file-chip button{ min-width:30px; min-height:30px; }
+  .ft{
+    flex-shrink:0;
+    font-size:9.5px; font-weight:800; letter-spacing:.6px;
+    padding:3px 6px; border-radius:4px;
+    background:var(--accent); color:#fff;
+  }
+  .addfile-btn{ background:#fff; padding:9px 10px; }
+  .app-version{
+    text-align:center; font-family:-apple-system,sans-serif;
+    font-size:11px; color:var(--ink-soft); padding:0 0 22px 0; opacity:.75;
+  }
 </style>
 </head>
 <body>
@@ -567,6 +642,7 @@
 
   <div class="tabs ui" id="tabs"></div>
   <div class="folder-body" id="folderBody"></div>
+  <div class="app-version ui">Tresor · Version 2.0</div>
 </div>
 
 <div id="toast" class="ui"></div>
@@ -1919,28 +1995,46 @@ function renderDocEntries(cat, subcat, docs){
 
 const expandedEntryIds = new Set();
 
+function fileTagInfo(f){
+  const n = ((f && (f.path || f.name)) || '').toLowerCase();
+  const ext = (n.match(/\.([a-z0-9]+)$/) || [])[1] || '';
+  if (ext === 'pdf') return 'PDF';
+  if (['jpg','jpeg','png','heic','gif','webp'].includes(ext)) return 'FOTO';
+  if (['mp4','mov','m4v','webm'].includes(ext)) return 'VIDEO';
+  return 'DATEI';
+}
+function fileChipHtml(f){
+  return `<span class="ft">${fileTagInfo(f)}</span><a href="${f.url}" target="_blank" rel="noopener">${escapeHtml(f.name)}</a>`;
+}
+
+function makeToolBtn(text, cls, handler, disabled){
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'iddoc-tool ' + (cls || '');
+  b.textContent = text;
+  if (disabled) b.disabled = true;
+  b.addEventListener('click', (e) => { e.stopPropagation(); handler(); });
+  return b;
+}
+
 function renderDocEntryCard(cat, subcat, docEntry, idx, total, docsRef){
   const card = document.createElement('div');
   card.className = 'iddoc-card';
   card.style.setProperty('--accent', accentColor(cat));
 
   const isExpanded = expandedEntryIds.has(docEntry.id);
+  if (isExpanded) card.classList.add('open');
 
+  /* ---------- KOPF: Titel + Anhang-Hinweis ---------- */
   const header = document.createElement('div');
   header.className = 'iddoc-card-header';
 
   const topRow = document.createElement('div');
   topRow.className = 'iddoc-card-toprow';
 
-  const icon = document.createElement('span');
-  icon.className = 'iddoc-card-icon';
-  icon.textContent = (cat.noFile && !cat.multiFile) ? '📍' : '📎';
-  topRow.appendChild(icon);
-
   const titleEl = document.createElement('span');
   titleEl.className = 'iddoc-card-title';
-  titleEl.textContent = cat.multiFile ? `${docEntry.name} (${(docEntry.files || []).length})` : docEntry.name;
-  titleEl.style.color = accentColor(cat);
+  titleEl.textContent = docEntry.name || '(ohne Namen)';
   topRow.appendChild(titleEl);
 
   const favBtn = document.createElement('button');
@@ -1953,79 +2047,96 @@ function renderDocEntryCard(cat, subcat, docEntry, idx, total, docsRef){
   });
   topRow.appendChild(favBtn);
 
-  const delBtn = document.createElement('button');
-  delBtn.className = 'iddoc-del-btn';
-  delBtn.textContent = '✕';
-  delBtn.title = 'Löschen';
-  delBtn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (!confirm(`"${docEntry.name}" wirklich löschen?`)) return;
-    if (cat.multiFile){
-      for (const f of (docEntry.files || [])){
-        try { await deleteObject(ref(storage, f.path)); } catch(err){ console.warn(err); }
-      }
-    } else if (!cat.noFile){
-      try { await deleteObject(ref(storage, docEntry.path)); } catch(err){ console.warn(err); }
-    }
-    const entry = await loadEntry(cat, subcat);
-    const list = (entry[cat.storageKey] || []).filter(d => d.id !== docEntry.id);
-    await saveEntry(cat, subcat, { [cat.storageKey]: list });
-    renderFolderBody();
-    showToast('Gelöscht');
-  });
-  topRow.appendChild(delBtn);
-
   const chev = document.createElement('span');
   chev.className = 'iddoc-chev';
   chev.textContent = isExpanded ? '▲' : '▼';
   topRow.appendChild(chev);
-
   header.appendChild(topRow);
 
-  const bottomRow = document.createElement('div');
-  bottomRow.className = 'iddoc-card-bottomrow';
+  // Anhang-Hinweis (Zeile unter dem Titel)
+  const metaRow = document.createElement('div');
+  metaRow.className = 'iddoc-meta';
+  if (cat.multiFile){
+    const n = (docEntry.files || []).length;
+    const badge = document.createElement('span');
+    badge.className = 'iddoc-badge' + (n ? '' : ' none');
+    badge.textContent = n ? (n === 1 ? '1 Anhang' : `${n} Anhänge`) : 'kein Anhang';
+    metaRow.appendChild(badge);
+  } else if (!cat.noFile && docEntry.url){
+    const tag = fileTagInfo(docEntry);
+    const open = document.createElement('a');
+    open.className = 'iddoc-badge link';
+    open.href = docEntry.url;
+    open.target = '_blank';
+    open.rel = 'noopener';
+    open.textContent = `${tag} öffnen ›`;
+    open.addEventListener('click', (e) => e.stopPropagation());
+    metaRow.appendChild(open);
+  }
+  if (metaRow.childNodes.length) header.appendChild(metaRow);
+
+  header.addEventListener('click', () => {
+    if (expandedEntryIds.has(docEntry.id)) expandedEntryIds.delete(docEntry.id);
+    else expandedEntryIds.add(docEntry.id);
+    renderFolderBody();
+  });
+
+  card.appendChild(header);
+  card.dataset.entryId = docEntry.id;
+
+  if (!isExpanded) return card;
+
+  /* ---------- AUFGEKLAPPT: Inhalt / Anhänge / Verwalten ---------- */
+  const body = document.createElement('div');
+  body.className = 'iddoc-body';
+
+  const mkSec = (title) => {
+    const sec = document.createElement('div');
+    sec.className = 'iddoc-sec';
+    const t = document.createElement('div');
+    t.className = 'iddoc-sec-title';
+    t.textContent = title;
+    sec.appendChild(t);
+    return sec;
+  };
+
+  if (cat.fields && cat.fields.length){
+    const sec = mkSec('Inhalt');
+    const fieldsWrap = document.createElement('div');
+    fieldsWrap.className = 'iddoc-fields';
+    cat.fields.forEach(f => {
+      fieldsWrap.appendChild(renderDocEntryField(cat, subcat, docEntry, f.key, f.label, f.rows, docsRef));
+    });
+    sec.appendChild(fieldsWrap);
+    body.appendChild(sec);
+  }
+
+  if (cat.multiFile){
+    const sec = mkSec('Anhänge');
+    sec.appendChild(renderMultiFilesSection(cat, subcat, docEntry));
+    body.appendChild(sec);
+  } else if (!cat.noFile && docEntry.url){
+    const sec = mkSec('Anhang');
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    chip.innerHTML = fileChipHtml({ ...docEntry, name: docEntry.fileName || docEntry.name });
+    sec.appendChild(chip);
+    body.appendChild(sec);
+  }
+
+  /* ---------- Verwalten ---------- */
+  const tools = document.createElement('div');
+  tools.className = 'iddoc-tools';
 
   if (!cat.sortAlpha){
-    const moveUpBtn = document.createElement('button');
-    moveUpBtn.className = 'iddoc-move-btn';
-    moveUpBtn.textContent = '↑';
-    moveUpBtn.title = 'Nach oben verschieben';
-    moveUpBtn.disabled = idx === 0;
-    moveUpBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      moveEntry(cat, subcat, docEntry.id, -1);
-    });
-    bottomRow.appendChild(moveUpBtn);
-
-    const moveDownBtn = document.createElement('button');
-    moveDownBtn.className = 'iddoc-move-btn';
-    moveDownBtn.textContent = '↓';
-    moveDownBtn.title = 'Nach unten verschieben';
-    moveDownBtn.disabled = idx === total - 1;
-    moveDownBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      moveEntry(cat, subcat, docEntry.id, 1);
-    });
-    bottomRow.appendChild(moveDownBtn);
+    tools.appendChild(makeToolBtn('↑', '', () => moveEntry(cat, subcat, docEntry.id, -1), idx === 0));
+    tools.appendChild(makeToolBtn('↓', '', () => moveEntry(cat, subcat, docEntry.id, 1), idx === total - 1));
   }
+  const spacer = document.createElement('span');
+  spacer.style.flex = '1';
+  tools.appendChild(spacer);
 
-  if (!cat.multiFile && !cat.noFile){
-    const photoBtn = document.createElement('a');
-    photoBtn.href = docEntry.url;
-    photoBtn.target = '_blank';
-    photoBtn.rel = 'noopener';
-    photoBtn.className = 'iddoc-photo-btn';
-    photoBtn.textContent = '🖼️ Foto';
-    photoBtn.addEventListener('click', (e) => e.stopPropagation());
-    bottomRow.appendChild(photoBtn);
-  }
-
-  const editBtn = document.createElement('button');
-  editBtn.className = 'iddoc-edit-btn';
-  editBtn.textContent = '✎';
-  editBtn.title = 'Umbenennen';
-  editBtn.addEventListener('click', async (e) => {
-    e.stopPropagation();
+  tools.appendChild(makeToolBtn('Umbenennen', '', async () => {
     const newName = prompt('Neuer Name:', docEntry.name);
     if (newName === null || !newName.trim()) return;
     const entry = await loadEntry(cat, subcat);
@@ -2037,31 +2148,26 @@ function renderDocEntryCard(cat, subcat, docEntry, idx, total, docsRef){
       renderFolderBody();
       showToast('Umbenannt');
     }
-  });
-  bottomRow.appendChild(editBtn);
-  header.appendChild(bottomRow);
+  }));
 
-  header.addEventListener('click', () => {
-    if (expandedEntryIds.has(docEntry.id)) expandedEntryIds.delete(docEntry.id);
-    else expandedEntryIds.add(docEntry.id);
-    renderFolderBody();
-  });
-
-  card.appendChild(header);
-  card.dataset.entryId = docEntry.id;
-
-  if (isExpanded){
-    const fieldsWrap = document.createElement('div');
-    fieldsWrap.className = 'iddoc-fields';
+  tools.appendChild(makeToolBtn('Löschen', 'danger', async () => {
+    if (!confirm(`"${docEntry.name}" wirklich löschen?`)) return;
     if (cat.multiFile){
-      fieldsWrap.appendChild(renderMultiFilesSection(cat, subcat, docEntry));
+      for (const f of (docEntry.files || [])){
+        try { await deleteObject(ref(storage, f.path)); } catch(err){ console.warn(err); }
+      }
+    } else if (!cat.noFile && docEntry.path){
+      try { await deleteObject(ref(storage, docEntry.path)); } catch(err){ console.warn(err); }
     }
-    cat.fields.forEach(f => {
-      fieldsWrap.appendChild(renderDocEntryField(cat, subcat, docEntry, f.key, f.label, f.rows, docsRef));
-    });
-    card.appendChild(fieldsWrap);
-  }
+    const entry = await loadEntry(cat, subcat);
+    const list = (entry[cat.storageKey] || []).filter(d => d.id !== docEntry.id);
+    await saveEntry(cat, subcat, { [cat.storageKey]: list });
+    renderFolderBody();
+    showToast('Gelöscht');
+  }));
 
+  body.appendChild(tools);
+  card.appendChild(body);
   return card;
 }
 
@@ -2072,7 +2178,7 @@ function renderMultiFilesSection(cat, subcat, docEntry){
   (docEntry.files || []).forEach(f => {
     const chip = document.createElement('div');
     chip.className = 'file-chip';
-    chip.innerHTML = `<a href="${f.url}" target="_blank" rel="noopener">📎 ${escapeHtml(f.name)}</a>`;
+    chip.innerHTML = fileChipHtml(f);
 
     const renameBtn = document.createElement('button');
     renameBtn.textContent = '✎';
@@ -2117,7 +2223,7 @@ function renderMultiFilesSection(cat, subcat, docEntry){
 
   const addFileBtn = document.createElement('button');
   addFileBtn.className = 'addfile-btn';
-  addFileBtn.textContent = '+ weitere Datei hinzufügen';
+  addFileBtn.textContent = '+ Anhang hinzufügen';
   addFileBtn.type = 'button';
 
   const fileInput = document.createElement('input');
@@ -2153,7 +2259,7 @@ function renderMultiFilesSection(cat, subcat, docEntry){
     } catch(err){
       console.error(err);
       alert('Upload fehlgeschlagen: ' + err.message);
-      addFileBtn.textContent = '+ weitere Datei hinzufügen';
+      addFileBtn.textContent = '+ Anhang hinzufügen';
       addFileBtn.disabled = false;
     }
   });
@@ -2263,7 +2369,7 @@ function renderFileGroup(cat, subcat, groupName, files){
   files.forEach((f, idx) => {
     const chip = document.createElement('div');
     chip.className = 'file-chip';
-    chip.innerHTML = `<a href="${f.url}" target="_blank" rel="noopener">📎 ${escapeHtml(f.name)}</a>`;
+    chip.innerHTML = fileChipHtml(f);
     const delBtn = document.createElement('button');
     delBtn.textContent = '✕';
     delBtn.title = 'Löschen';
